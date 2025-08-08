@@ -55,12 +55,18 @@ function get_pdf_files_from_media_library() {
 function pdf_frame_search_pdfs() {
     check_ajax_referer('pdf_frame_search', 'nonce');
 
-    $search_term = sanitize_text_field($_POST['search_term']);
+    $search_term = '';
+    if ( isset( $_POST['search_term'] ) ) {
+        $search_term = sanitize_text_field( wp_unslash( $_POST['search_term'] ) );
+    }
 
     $args = array(
         'post_type' => 'attachment',
         'post_mime_type' => 'application/pdf',
-        'posts_per_page' => -1,
+        // Limit results to avoid heavy queries; front-end can paginate if needed
+        'posts_per_page' => 50,
+        // Only regular attachment status
+        'post_status' => 'inherit',
         's' => $search_term,
     );
     $attachments = get_posts($args);
@@ -280,12 +286,14 @@ add_action('wp_enqueue_scripts', 'enqueue_custom_document_link_script');
  */
 function bbpv_dynamic_viewer_shortcode() {
     if ( isset( $_GET['pdf_url'] ) ) {
-        $pdf_url = urldecode( $_GET['pdf_url'] );
+        $pdf_url = urldecode( (string) $_GET['pdf_url'] );
 
-        // Validate that it's a URL.
-        if ( filter_var( $pdf_url, FILTER_VALIDATE_URL ) ) {
-            // Sanitize the URL for security.
-            $sanitized_url = esc_url( $pdf_url );
+        // Validate scheme and URL. Allow only http/https.
+        $validated = wp_http_validate_url( $pdf_url );
+        $scheme    = is_string( $validated ) ? wp_parse_url( $validated, PHP_URL_SCHEME ) : '';
+        if ( $validated && in_array( $scheme, array( 'http', 'https' ), true ) ) {
+            // Sanitize the URL for output.
+            $sanitized_url = esc_url( $validated );
             // Render the main plugin's shortcode.
             return do_shortcode( '[pdf_frame_viewer url="' . $sanitized_url . '" mode="horizontal"]' );
         } else {
